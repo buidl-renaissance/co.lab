@@ -133,6 +133,34 @@ CREATE TABLE collaborations (
 | `capacity` | INTEGER | Maximum number of participants/attendees |
 | `rsvpCount` | INTEGER | Current RSVP count (default: 0) |
 
+### `guest_links`
+
+Time-boxed URLs. The token is the secret in `/g/<token>`.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | TEXT | Primary key (UUID) |
+| `collaborationId` | TEXT | Collaboration this link opens |
+| `token` | TEXT | Unguessable URL token (unique) |
+| `durationDays` | INTEGER | `1`, `7`, `30`, or `90` |
+| `expiresAt` | INTEGER | Unix time when the guest URL stops opening the collaboration |
+| `createdByUserId` | TEXT | User id that minted the link |
+| `revokedAt` | INTEGER | Set when the owner turns the link off. Direct links from it stop too |
+| `createdAt` | INTEGER | When the link was created |
+
+### `saved_links`
+
+A direct URL (`/d/<token>`) stored for an email. One row per guest link and email. It does not expire when `guest_links.expiresAt` passes. It stops working when that guest link is revoked.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | TEXT | Primary key (UUID) |
+| `guestLinkId` | TEXT | Guest link this was saved from |
+| `collaborationId` | TEXT | Collaboration the direct link opens |
+| `email` | TEXT | Normalized email used to save it |
+| `token` | TEXT | Unguessable URL token (unique) |
+| `createdAt` | INTEGER | When the email was saved |
+
 **Event Details JSON Structure:**
 ```json
 {
@@ -379,6 +407,14 @@ deleteCollaboration(id: string): Promise<boolean>
 getCollaborationByShareToken(shareToken: string): Promise<Collaboration | null>
 generateShareToken(id: string): Promise<{ shareToken: string; shareUrl: string } | null>
 revokeShareToken(id: string): Promise<boolean>
+
+// Guest links (time-boxed) and the direct links saved by email
+createGuestLink(...)
+listGuestLinks(collaborationId)
+revokeGuestLink(collaborationId, guestLinkId)
+visitGuestLink(token)
+saveGuestEmail(token, email)
+visitDirectLink(token)
 
 // Paginated list with filters
 listCollaborations(params: CollaborationListParams): Promise<CollaborationListResult>

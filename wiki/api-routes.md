@@ -259,6 +259,56 @@ Only works for collaborations with shareMode `link` or `public`.
 
 ---
 
+### Guest links
+
+A guest link is a separate URL from the permanent share token. It opens a public page until a chosen window ends. Default is 7 days. Allowed windows are 1, 7, 30, and 90 days. Anyone with the URL can open it during that window. The collaboration's share token is not included in the page.
+
+**POST** `/api/collaborations/[id]/guest-link`
+
+Requires `Authorization: Bearer` (JWT or `clb_` API key) with scope `collab:share` or `*`. The caller must be the collaboration's creator, a collaborator, or a participant.
+
+**Request Body:**
+```json
+{ "days": 7 }
+```
+
+`days` may be omitted (7), or `1`, `7`, `30`, or `90`.
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "url": "https://co.lab.builddetroit.xyz/g/<token>",
+    "days": 7,
+    "expiresAt": "ISO-8601",
+    "createdAt": "ISO-8601",
+    "savedEmails": []
+  }
+}
+```
+
+**GET** lists guest links that have not been turned off. **DELETE** with `{ "id": "<guest link id>" }` turns one off. Turning it off also stops the direct links saved from it.
+
+**GET** `/api/guest/[token]`
+
+No authentication. `data.kind` is `open` (public title, description, and summary, plus `expiresAt`) or `expired` (title and `expiresAt` only). A missing or turned-off link is `404`.
+
+**POST** `/api/guest/[token]/save`
+
+```json
+{ "email": "person@example.com" }
+```
+
+While the guest link is open, this stores that email and returns a direct URL (`/d/<token>`) that does not expire with the guest window. The same email returns the same direct URL. After the guest link expires, the same email still returns that direct URL. A new email after expiry gets `410`. co.lab keeps the email as the key for that direct link. It does not send mail.
+
+**GET** `/api/direct/[token]`
+
+No authentication. Returns the same public view while the guest link it came from has not been turned off. Expiry of the guest window does not affect it.
+
+---
+
 ## Event APIs
 
 ### Update Event Details
