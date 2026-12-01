@@ -441,6 +441,22 @@ verifyAndConsumeNonce(publicKey: string, nonce: string): Promise<boolean>
 cleanupExpiredNonces(): Promise<number>
 ```
 
+### Renaissance Auth Sessions
+
+Pending QR/deep-link sign-ins. The Renaissance app POSTs complete from a different client than the browser that polls status, so this lives in Turso rather than memory.
+
+```sql
+CREATE TABLE renaissance_auth_sessions (
+  token TEXT PRIMARY KEY NOT NULL,
+  expiresAt INTEGER NOT NULL,
+  userId TEXT,
+  consumedAt INTEGER,
+  createdAt INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
+);
+```
+
+Located in `src/db/renaissanceAuth.ts`.
+
 ## Migrations
 
 Migrations are stored in the `drizzle/` directory and managed via Drizzle Kit.
@@ -466,6 +482,8 @@ node scripts/apply-migration.js
 | `0004_friendly_lightspeed.sql` | Add PKI auth tables (user_public_keys, api_keys, refresh_tokens, nonces) |
 | `0005_add_share_fields.sql` | Add shareToken, shareMode, tags columns for sharing |
 | `0006_add_entity_card_fields.sql` | Add coverImageUrl, category, capacity, rsvpCount columns |
+| `0007_phase0_access_control.sql` | Add ownerUserId, usernameVerifiedAt, refresh_tokens.scopes |
+| `0008_renaissance_auth_sessions.sql` | Add renaissance_auth_sessions for Renaissance app QR/deep-link sign-in |
 
 ## Query Patterns
 

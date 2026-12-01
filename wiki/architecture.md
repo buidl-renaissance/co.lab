@@ -13,7 +13,7 @@ This document describes the system architecture of Co.Lab.
 | **ORM** | Drizzle ORM |
 | **AI/ML** | OpenAI (Whisper, GPT-4, DALL-E 3) |
 | **File Storage** | DigitalOcean Spaces |
-| **Authentication** | Farcaster (via Neynar API) |
+| **Authentication** | Renaissance app (People identity) and Farcaster (Quick Auth / SIWF) |
 
 ## High-Level Architecture
 
@@ -127,11 +127,11 @@ The `/api/mcp` endpoint implements a lightweight Model Context Protocol to enabl
 - API key authentication
 - Rate limiting per IP
 
-### Farcaster-First Authentication
-Primary authentication is via Farcaster Mini App SDK:
-- Quick Auth JWT tokens
-- Sign-In With Farcaster (SIWF)
-- Frame context extraction
+### Authentication
+- **Renaissance app** (primary for `/link-device`): QR/deep-link `renaissance://authenticate`, wallet signature of `Authenticate session: {token}`, People lookup at people.builddetroit.xyz
+- **Farcaster Mini App SDK**: Quick Auth JWT tokens
+- **Sign-In With Farcaster (SIWF)**: secondary `/link-device` path via the public relay
+- Frame context extraction (display only unless Quick Auth verifies)
 
 ## Security Considerations
 

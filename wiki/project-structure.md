@@ -65,6 +65,7 @@ src/pages/api/
 ├── auth/
 │   ├── verify.ts         # Farcaster auth verification
 │   ├── miniapp.ts        # Mini app authentication
+│   ├── renaissance/      # Renaissance app QR/deep-link sign-in
 │   └── dev-login.ts      # Development login
 ├── collaboration/
 │   ├── [id].ts           # Get/update collaboration

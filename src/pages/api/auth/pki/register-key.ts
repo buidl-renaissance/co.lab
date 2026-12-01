@@ -25,7 +25,7 @@ const MAX_LABEL_LENGTH = 100;
 
 /**
  * Registers a device key for the signed-in user. Only a signed co.lab web session (issued after
- * Farcaster verification, e.g. on /link-device) is accepted, so a short-lived access token or API
+ * Renaissance or Farcaster verification, e.g. on /link-device) is accepted, so a short-lived access token or API
  * key can't be turned into a permanent device credential.
  */
 export default async function handler(

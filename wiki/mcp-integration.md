@@ -21,7 +21,7 @@ The most secure method using Ed25519 public/private key pairs with short-lived J
 
 **Flow:**
 1. Generate an Ed25519 keypair locally (private key never leaves your device)
-2. Link the key to your account: open `/link-device?pk=<publicKeyHex>&label=<deviceName>` in a browser, sign in with Farcaster, and approve. The page redirects to `drifter://colab-linked?status=linked&keyId=<id>` (or `status=cancelled`). This calls `POST /api/auth/pki/register-key`, which only accepts a signed-in web session.
+2. Link the key to your account: open `/link-device?pk=<publicKeyHex>&label=<deviceName>` in a browser, sign in with the Renaissance app (Farcaster is a secondary option), and approve. The page redirects to `drifter://colab-linked?status=linked&keyId=<id>` (or `status=cancelled`). This calls `POST /api/auth/pki/register-key`, which only accepts a signed-in web session.
 3. Request a challenge: `POST /api/auth/pki/challenge`
 4. Sign the challenge nonce with your private key
 5. Verify and get tokens: `POST /api/auth/pki/verify`, optionally with `"scopes": [...]`

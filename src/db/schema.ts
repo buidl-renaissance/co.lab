@@ -154,3 +154,12 @@ export const nonces = sqliteTable('nonces', {
   createdAt: integer('createdAt', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`).notNull(),
 });
 
+// Pending Renaissance app QR/deep-link sign-in. The app POSTs complete; the browser polls status.
+export const renaissanceAuthSessions = sqliteTable('renaissance_auth_sessions', {
+  token: text('token').primaryKey(),
+  expiresAt: integer('expiresAt', { mode: 'timestamp' }).notNull(),
+  userId: text('userId'),
+  consumedAt: integer('consumedAt', { mode: 'timestamp' }),
+  createdAt: integer('createdAt', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`).notNull(),
+});
+
