@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { getOrCreateUserByFid, upsertFarcasterAccount } from '@/db/user';
+import { setVerifiedSession } from '@/lib/auth/session';
 
 /**
  * Development-only endpoint to simulate Farcaster authentication
@@ -31,7 +32,7 @@ export default async function handler(
       fid,
       username: username || `dev-user-${fid}`,
       displayName: `Dev User ${fid}`,
-    });
+    }, { usernameVerified: true });
 
     // Link Farcaster account
     await upsertFarcasterAccount(user.id, {
@@ -39,8 +40,7 @@ export default async function handler(
       username: username || `dev-user-${fid}`,
     });
 
-    // Set session cookie
-    res.setHeader('Set-Cookie', `user_session=${user.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400`); // 24 hours
+    setVerifiedSession(res, user.id);
 
     return res.status(200).json({
       success: true,

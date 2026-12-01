@@ -1,12 +1,12 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { 
-  getAllCollaborations, 
-  getCollaborationsByUsername, 
+  getCollaborationsForPrincipal,
   listCollaborations,
   CollaborationListResult 
 } from '@/db/collaboration';
 import { Collaboration } from '@/data/collaboration';
-import { getAuthenticatedUser } from '@/lib/middleware/farcasterUser';
+import { applyCors } from '@/lib/http/cors';
+import { requireCaller } from '@/lib/auth/guards';
 
 type ResponseData = {
   success: boolean;
@@ -14,40 +14,36 @@ type ResponseData = {
   error?: string;
 };
 
+/**
+ * Lists the caller's own collaborations. Requires a co.lab access token, an API key, or a
+ * signed session. The legacy `username` query parameter is ignored.
+ */
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse<ResponseData>
 ) {
-  // Enable CORS
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
-  );
-
-  if (req.method === 'OPTIONS') {
-    res.status(200).end();
-    return;
-  }
+  if (applyCors(req, res, { methods: ['GET'] })) return;
 
   if (req.method === 'GET') {
+    const caller = await requireCaller(req, res, 'collab:read', ['listCollaborations']);
+    if (!caller) return;
+
     try {
-      const { username, q, template, status, tag, limit, offset } = req.query;
+      const { q, template, status, tag, limit, offset } = req.query;
       
       // If any pagination/filter params are provided, use the new paginated list
       const hasPaginationParams = q || template || status || tag || limit || offset;
       
       if (hasPaginationParams) {
-        // Use the new paginated list with filters
-        const result = await listCollaborations({
+        const parsedLimit = limit ? parseInt(limit as string, 10) : undefined;
+        const parsedOffset = offset ? parseInt(offset as string, 10) : undefined;
+        const result = await listCollaborations(caller, {
           q: q as string | undefined,
           template: template as string | undefined,
           status: status as string | undefined,
           tag: tag as string | undefined,
-          limit: limit ? parseInt(limit as string, 10) : undefined,
-          offset: offset ? parseInt(offset as string, 10) : undefined,
+          limit: parsedLimit && parsedLimit > 0 ? Math.min(parsedLimit, 100) : undefined,
+          offset: parsedOffset && parsedOffset > 0 ? parsedOffset : undefined,
         });
         
         return res.status(200).json({
@@ -56,24 +52,7 @@ export default async function handler(
         });
       }
       
-      // Legacy behavior: username-based or all collaborations
-      let collaborations: Collaboration[];
-      
-      if (username && typeof username === 'string') {
-        // Query collaborations directly by username
-        collaborations = await getCollaborationsByUsername(username);
-      } else {
-        // Try to get authenticated user as fallback
-        const user = await getAuthenticatedUser(req);
-        
-        if (user?.username) {
-          // Return collaborations for authenticated user's username
-          collaborations = await getCollaborationsByUsername(user.username);
-        } else {
-          // No user specified or authenticated - return all collaborations
-          collaborations = await getAllCollaborations();
-        }
-      }
+      const collaborations = await getCollaborationsForPrincipal(caller);
       
       return res.status(200).json({
         success: true,

@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { getOrCreateUserByFid, upsertFarcasterAccount } from '@/db/user';
 import { NEYNAR_API_KEY } from '@/lib/framesConfig';
+import { setVerifiedSession } from '@/lib/auth/session';
 
 /**
  * Verify Quick Auth JWT from Farcaster Mini App SDK
@@ -127,13 +128,13 @@ export default async function handler(
       return res.status(400).json({ error: 'Either token or message+signature is required' });
     }
 
-    // Get or create user in database
+    // Get or create user in database (identity and username were verified by Neynar)
     const user = await getOrCreateUserByFid(fid, {
       fid,
       username,
       displayName,
       pfpUrl,
-    });
+    }, { usernameVerified: true });
 
     // Link/update Farcaster account
     if (username) {
@@ -143,8 +144,7 @@ export default async function handler(
       });
     }
 
-    // Set session cookie
-    res.setHeader('Set-Cookie', `user_session=${user.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400`); // 24 hours
+    setVerifiedSession(res, user.id);
 
     return res.status(200).json({
       success: true,

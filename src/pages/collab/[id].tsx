@@ -9,7 +9,9 @@ import {
   Section,
 } from "@/components/Layout";
 import { GetServerSidePropsContext } from "next";
-import { getCollaborationById, getAllCollaborations } from "@/db/collaboration";
+import { getCollaborationWithAccess, getCollaborationsForPrincipal } from "@/db/collaboration";
+import { resolveCaller } from "@/lib/auth/caller";
+import { canView } from "@/lib/auth/access";
 import { Collaboration, EventDetails } from "@/data/collaboration";
 import EditTranscript from "@/components/EditTranscript";
 import { Loading } from "@/components/Loading";
@@ -244,14 +246,17 @@ export const getServerSideProps = async (
   context: GetServerSidePropsContext
 ) => {
   const { id } = context.query;
-  const collaboration = await getCollaborationById(id as string);
-  const allCollaborations = await getAllCollaborations();
+  const { caller } = await resolveCaller(context.req);
+  const found = typeof id === 'string' ? await getCollaborationWithAccess(id) : null;
 
-  if (!collaboration) {
+  if (!found || !canView(found.access, caller)) {
     return {
       notFound: true,
     };
   }
+
+  const { collaboration } = found;
+  const allCollaborations = caller ? await getCollaborationsForPrincipal(caller) : [];
 
   return {
     props: {

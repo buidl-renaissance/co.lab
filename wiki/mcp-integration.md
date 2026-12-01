@@ -13,7 +13,7 @@ Co.Lab exposes a lightweight MCP-style endpoint that allows AI agents to discove
 
 ## Authentication
 
-Co.Lab MCP supports three authentication methods:
+Every request, including `tools/list`, must authenticate. Requests without credentials get HTTP 401. Tools act as the authenticated user: they only see and change collaborations that user is a member of.
 
 ### 1. PKI Key-Based Authentication (Recommended)
 
@@ -21,15 +21,15 @@ The most secure method using Ed25519 public/private key pairs with short-lived J
 
 **Flow:**
 1. Generate an Ed25519 keypair locally (private key never leaves your device)
-2. Register your public key: `POST /api/auth/pki/register-key`
+2. Link the key to your account: open `/link-device?pk=<publicKeyHex>&label=<deviceName>` in a browser, sign in with Farcaster, and approve. The page redirects to `drifter://colab-linked?status=linked&keyId=<id>` (or `status=cancelled`). This calls `POST /api/auth/pki/register-key`, which only accepts a signed-in web session.
 3. Request a challenge: `POST /api/auth/pki/challenge`
 4. Sign the challenge nonce with your private key
-5. Verify and get tokens: `POST /api/auth/pki/verify`
+5. Verify and get tokens: `POST /api/auth/pki/verify`, optionally with `"scopes": [...]`
 6. Use the access token: `Authorization: Bearer <access_token>`
 
 **Token Lifecycle:**
 - Access tokens expire in 15 minutes
-- Refresh tokens expire in 7 days
+- Refresh tokens expire in 7 days and keep the scopes they were issued with
 - Use `POST /api/auth/pki/refresh` to rotate tokens
 
 See [PKI Authentication](#pki-authentication) section below for details.
@@ -42,7 +42,7 @@ For programmatic access without managing JWTs. Create via the settings UI or API
 Authorization: Bearer clb_xxxxxxxxxxxx...
 ```
 
-API keys can have scoped permissions (e.g., only `listCollaborations` and `getCollaboration`).
+API keys can have scoped permissions. Older keys that list tool names (e.g. `listCollaborations`) keep working.
 
 ### 3. Legacy API Key (Deprecated)
 
@@ -51,15 +51,25 @@ When the `MCP_API_KEY` environment variable is set, requests can use:
 - `Authorization: Bearer <MCP_API_KEY>` header
 - `x-mcp-api-key: <MCP_API_KEY>` header
 
-This method is deprecated and will be removed in a future version. Migrate to PKI or named API keys.
+The shared key isn't tied to a user, so it can only call `whoami`, the user lookup tools, and `listGithubRepos`. Collaboration tools return HTTP 403. Migrate to PKI or named API keys.
 
-### Authentication Priority
+### Scopes
 
-The endpoint checks authentication in this order:
-1. Legacy `x-mcp-api-key` header (if `MCP_API_KEY` env var is set)
-2. Bearer token starting with `clb_` → API key validation
-3. Other Bearer tokens → JWT validation
-4. If no `MCP_API_KEY` env var is set and no auth header → anonymous access (for development)
+| Scope | Tools |
+|-------|-------|
+| `user:read` | `whoami`, `getUserByFid`, `getUserByUsername` |
+| `collab:read` | `listCollaborations`, `getCollaboration`, `listCollaborationsByUsername`, `getGithubIssueLinks` |
+| `collab:write` | `createCollaboration`, `createCollaborationFromTranscript`, `updateCollaboration` |
+| `collab:delete` | `deleteCollaboration` (owner only) |
+| `collab:share` | REST share and revoke (owner only) |
+| `github:read` | `listGithubRepos` |
+| `*` | Everything (the default when no scopes are requested) |
+
+A call without the tool's scope returns HTTP 403. Deleting a collaboration you don't own also returns HTTP 403.
+
+### Security Level
+
+`whoami` returns `securityLevel`. Level 1 means every endpoint requires auth, results are scoped to the caller, and device keys can only be linked from a signed-in session. Clients such as Drifter should refuse to connect below level 1. Production reports 0 if `JWT_SECRET` isn't configured.
 
 ## Rate Limiting
 
@@ -128,7 +138,7 @@ Lists all available tools with their schemas.
     "tools": [
       {
         "name": "listCollaborations",
-        "description": "List all collaborations.",
+        "description": "List the collaborations you are a member of.",
         "inputSchema": { "type": "object", "properties": {} },
         "outputSchema": { ... }
       },
@@ -168,19 +178,20 @@ Invokes a tool by name with arguments.
 
 ## Available Tools
 
-Co.Lab exposes 11 MCP tools organized into three categories:
+Co.Lab exposes 12 MCP tools organized into three categories:
 
 ### Tool Summary
 
 | Category | Tool | Description |
 |----------|------|-------------|
-| Collaboration | `listCollaborations` | List all collaborations |
+| User | `whoami` | Current user, scopes, and security level |
+| Collaboration | `listCollaborations` | List your collaborations |
 | Collaboration | `getCollaboration` | Get by ID |
 | Collaboration | `createCollaborationFromTranscript` | Create from transcript |
 | Collaboration | `createCollaboration` | Create with full control |
 | Collaboration | `updateCollaboration` | Update by ID |
 | Collaboration | `deleteCollaboration` | Delete by ID |
-| Collaboration | `listCollaborationsByUsername` | List by username |
+| Collaboration | `listCollaborationsByUsername` | Your collaborations that include a username |
 | User | `getUserByFid` | Look up user by Farcaster ID |
 | User | `getUserByUsername` | Look up user by username |
 | GitHub | `listGithubRepos` | List linked repos |
@@ -192,7 +203,7 @@ Co.Lab exposes 11 MCP tools organized into three categories:
 
 ### listCollaborations
 
-Lists all collaborations in the system.
+Lists the collaborations the caller is a member of.
 
 **Arguments:** None
 
@@ -739,7 +750,7 @@ Each MCP call is logged as structured JSON to stdout:
   "method": "tools/call",
   "id": 1,
   "ip": "192.168.1.1",
-  "userId": "user-uuid-or-anonymous",
+  "userId": "user-uuid-or-legacy",
   "authMethod": "jwt | api_key | legacy",
   "durationMs": 45
 }

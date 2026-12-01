@@ -3,7 +3,7 @@ import { defaultTemplates, templateQuestions } from '@/data/template';
 import { Collaboration } from '@/data/collaboration';
 import { createCollaboration } from '@/db/collaboration';
 import { analyzeTranscript } from '@/lib/analyze';
-import { getAuthenticatedUser } from '@/lib/middleware/farcasterUser';
+import { requireCaller } from '@/lib/auth/guards';
 
 type ResponseData = {
   success: boolean;
@@ -29,8 +29,8 @@ export default async function handler(
       });
     }
 
-    // Extract authenticated user from frame context
-    const user = await getAuthenticatedUser(req);
+    const user = await requireCaller(req, res, 'collab:write', ['createCollaborationFromTranscript']);
+    if (!user) return;
     
     // Find the template
     const template = defaultTemplates.find(t => t.id === templateId);
@@ -55,7 +55,7 @@ export default async function handler(
 
     // Build participants list - include authenticated user's username if available
     let participants = analysis.participants || [];
-    if (user?.username && !participants.includes(user.username)) {
+    if (user.username && !participants.includes(user.username)) {
       participants = [user.username, ...participants];
     }
 
@@ -69,7 +69,8 @@ export default async function handler(
       analysis,
       transcripts: [transcript],
       summary: analysis.summary,
-      createdByUsername: user?.username || null,
+      createdByUsername: user.username,
+      ownerUserId: user.userId,
       // Include eventDetails for event templates
       eventDetails: templateId === 'event' && analysis.eventDetails ? analysis.eventDetails : undefined,
     });

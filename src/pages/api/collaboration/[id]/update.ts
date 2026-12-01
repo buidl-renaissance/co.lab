@@ -1,8 +1,8 @@
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getCollaborationById, updateCollaboration } from '@/db/collaboration';
+import { updateCollaboration } from '@/db/collaboration';
 import { analyzeTranscript } from '@/lib/analyze';
 import { Collaboration } from '@/data/collaboration';
-import { getAuthenticatedUser } from '@/lib/middleware/farcasterUser';
+import { loadCollaborationFor, requireCaller } from '@/lib/auth/guards';
 
 type ResponseData = {
   success: boolean;
@@ -46,17 +46,12 @@ export default async function handler(
   }
 
   try {
-    // Extract authenticated user from frame context
-    const user = await getAuthenticatedUser(req);
+    const user = await requireCaller(req, res, 'collab:write', ['updateCollaboration']);
+    if (!user) return;
 
-    const collaboration = await getCollaborationById(id);
-    
-    if (!collaboration) {
-      return res.status(404).json({
-        success: false,
-        error: 'Collaboration not found'
-      });
-    }
+    const found = await loadCollaborationFor(res, id, user, 'member');
+    if (!found) return;
+    const { collaboration } = found;
 
     // Update the transcript at the specified index
     const transcripts = [...(collaboration.transcripts || [])];
@@ -69,10 +64,10 @@ export default async function handler(
       collaboration.analysis
     );
 
-    // Build participants list - ensure authenticated user is included
+    // Build participants list - keep the editing member in it so re-analysis can't drop them
     let participants = updatedAnalysis.participants || [];
-    if (user && !participants.includes(user.id)) {
-      participants = [user.id, ...participants];
+    if (user.username && !participants.includes(user.username)) {
+      participants = [user.username, ...participants];
     }
 
     // Update the collaboration

@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { getCollaborationByShareToken } from '@/db/collaboration';
 import { Collaboration } from '@/data/collaboration';
+import { applyCors } from '@/lib/http/cors';
 
 type ResponseData = {
   success: boolean;
@@ -12,19 +13,8 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse<ResponseData>
 ) {
-  // Enable CORS - public endpoint, no auth required
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
-  );
-
-  if (req.method === 'OPTIONS') {
-    res.status(200).end();
-    return;
-  }
+  // Public endpoint: the share token is the credential, so no cookies are needed
+  if (applyCors(req, res, { methods: ['GET'], public: true })) return;
 
   if (req.method !== 'GET') {
     return res.status(405).json({ success: false, error: 'Method not allowed' });

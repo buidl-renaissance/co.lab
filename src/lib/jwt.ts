@@ -1,8 +1,13 @@
 import { SignJWT, jwtVerify, errors } from 'jose';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'default-dev-secret-change-in-production';
+export const DEV_JWT_SECRET = 'default-dev-secret-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET || DEV_JWT_SECRET;
 const JWT_EXPIRY = '15m'; // 15 minutes
 const JWT_ISSUER = 'co.lab';
+
+export function isJwtSecretConfigured(): boolean {
+  return !!process.env.JWT_SECRET && process.env.JWT_SECRET !== DEV_JWT_SECRET;
+}
 
 export interface JwtPayload {
   sub: string; // userId

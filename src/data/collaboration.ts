@@ -68,6 +68,7 @@ export interface Collaboration {
   category?: string;        // Collaboration category
   capacity?: number;        // Maximum number of participants/attendees
   rsvpCount?: number;       // Current RSVP count (default: 0)
+  ownerUserId?: string;     // users.id of the owner, when known
 }
 
 // Mock data for collaborations

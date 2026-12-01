@@ -251,7 +251,7 @@ function generateRefreshToken(): string {
   return result;
 }
 
-export async function createRefreshToken(userId: string): Promise<string> {
+export async function createRefreshToken(userId: string, scopes: string[] | null = null): Promise<string> {
   const id = uuidv4();
   const rawToken = generateRefreshToken();
   const tokenHash = await bcrypt.hash(rawToken, BCRYPT_COST);
@@ -265,14 +265,16 @@ export async function createRefreshToken(userId: string): Promise<string> {
     expiresAt,
     revokedAt: null,
     createdAt: now,
+    scopes,
   });
 
   return rawToken;
 }
 
+/** `scopes` is null for tokens issued before scoped sign-in, which keep full access. */
 export async function rotateRefreshToken(
   rawToken: string
-): Promise<{ userId: string; newToken: string } | null> {
+): Promise<{ userId: string; newToken: string; scopes: string[] | null } | null> {
   const now = new Date();
 
   // Find all non-revoked, non-expired refresh tokens
@@ -288,11 +290,13 @@ export async function rotateRefreshToken(
       await db.update(refreshTokens).set({ revokedAt: now }).where(eq(refreshTokens.id, row.id));
 
       // Create a new token
-      const newToken = await createRefreshToken(row.userId);
+      const scopes = row.scopes ?? null;
+      const newToken = await createRefreshToken(row.userId, scopes);
 
       return {
         userId: row.userId,
         newToken,
+        scopes,
       };
     }
   }

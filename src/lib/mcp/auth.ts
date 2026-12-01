@@ -1,6 +1,7 @@
 import type { NextApiRequest } from 'next';
 import { verifyAccessToken } from '@/lib/jwt';
 import { validateApiKey } from '@/db/auth';
+import { FULL_ACCESS } from '@/lib/auth/scopes';
 
 export interface McpUser {
   userId: string;
@@ -14,38 +15,32 @@ export interface McpAuthResult {
   error?: string;
 }
 
+const MISSING_AUTH = 'Missing authentication. Provide Authorization header with Bearer token or API key.';
+
+/**
+ * Every MCP request must authenticate. The shared MCP_API_KEY still works but isn't tied to a
+ * user, so tools that read or change collaborations reject it.
+ */
 export async function validateMcpRequest(req: NextApiRequest): Promise<McpAuthResult> {
   const legacyApiKey = process.env.MCP_API_KEY;
   const authHeader = req.headers.authorization;
-  const legacyHeaderKey =
-    req.headers['x-mcp-api-key'] ||
-    req.headers['x-mcp-api-key'.toLowerCase()];
+  const legacyHeaderKey = req.headers['x-mcp-api-key'];
 
   if (legacyApiKey && (legacyHeaderKey === legacyApiKey)) {
     return {
       success: true,
       user: {
         userId: 'legacy',
-        scopes: ['*'],
+        scopes: [FULL_ACCESS],
         authMethod: 'legacy',
       },
     };
   }
 
   if (!authHeader) {
-    if (legacyApiKey) {
-      return {
-        success: false,
-        error: 'Missing authentication. Provide Authorization header with Bearer token or API key.',
-      };
-    }
     return {
-      success: true,
-      user: {
-        userId: 'anonymous',
-        scopes: ['*'],
-        authMethod: 'legacy',
-      },
+      success: false,
+      error: MISSING_AUTH,
     };
   }
 
@@ -63,7 +58,7 @@ export async function validateMcpRequest(req: NextApiRequest): Promise<McpAuthRe
       success: true,
       user: {
         userId: 'legacy',
-        scopes: ['*'],
+        scopes: [FULL_ACCESS],
         authMethod: 'legacy',
       },
     };
@@ -106,25 +101,24 @@ export async function validateMcpRequest(req: NextApiRequest): Promise<McpAuthRe
 }
 
 export function hasScope(user: McpUser, requiredScope: string): boolean {
-  if (user.scopes.includes('*')) {
+  if (user.scopes.includes(FULL_ACCESS)) {
     return true;
   }
   return user.scopes.includes(requiredScope);
 }
 
+/** A tool is allowed by '*', its category scope (e.g. 'collab:read'), or its own name (older API keys). */
 export function checkToolAccess(
   user: McpUser,
   toolName: string,
   requiredScope?: string
 ): { allowed: boolean; error?: string } {
-  const scopeToCheck = requiredScope || toolName;
-
-  if (!hasScope(user, scopeToCheck)) {
-    return {
-      allowed: false,
-      error: `Access denied: missing scope '${scopeToCheck}' for tool '${toolName}'`,
-    };
+  if (hasScope(user, toolName) || (requiredScope && hasScope(user, requiredScope))) {
+    return { allowed: true };
   }
 
-  return { allowed: true };
+  return {
+    allowed: false,
+    error: `Access denied: missing scope '${requiredScope || toolName}' for tool '${toolName}'`,
+  };
 }

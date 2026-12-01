@@ -69,6 +69,15 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
         displayName: sdkUser.displayName || sdkUser.display_name,
         pfpUrl: sdkUser.pfpUrl || sdkUser.pfp_url,
       };
+
+      // The server only issues a session when it can verify the fid with a Quick Auth token
+      let quickAuthToken: string | undefined;
+      try {
+        const { sdk } = await import('@farcaster/miniapp-sdk');
+        quickAuthToken = (await sdk.quickAuth.getToken()).token;
+      } catch (e) {
+        console.log('⚠️ Quick Auth token unavailable; continuing without a verified session:', e);
+      }
       
       // Send user data to backend to create/verify user and get session
       const authResponse = await fetch('/api/auth/miniapp', {
@@ -76,7 +85,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(normalizedData),
+        body: JSON.stringify({ ...normalizedData, quickAuthToken }),
       });
       
       console.log('Auth response status:', authResponse.status);

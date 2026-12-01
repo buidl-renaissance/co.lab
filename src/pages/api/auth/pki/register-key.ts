@@ -1,9 +1,11 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { registerPublicKey, getPublicKeyByValue } from '@/db/auth';
 import { isValidPublicKey } from '@/lib/ed25519';
+import { resolveCaller } from '@/lib/auth/caller';
 
 interface RegisterKeyRequest {
-  userId: string;
+  /** Deprecated. The key is always registered to the signed-in user; a different value is rejected. */
+  userId?: string;
   publicKey: string;
   label: string;
 }
@@ -19,6 +21,13 @@ interface RegisterKeyResponse {
   error?: string;
 }
 
+const MAX_LABEL_LENGTH = 100;
+
+/**
+ * Registers a device key for the signed-in user. Only a signed co.lab web session (issued after
+ * Farcaster verification, e.g. on /link-device) is accepted, so a short-lived access token or API
+ * key can't be turned into a permanent device credential.
+ */
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse<RegisterKeyResponse>
@@ -27,13 +36,28 @@ export default async function handler(
     return res.status(405).json({ success: false, error: 'Method not allowed' });
   }
 
-  try {
-    const { userId, publicKey, label } = req.body as RegisterKeyRequest;
+  const { caller, error } = await resolveCaller(req);
+  if (!caller || caller.method !== 'session') {
+    return res.status(401).json({
+      success: false,
+      error: error || 'Sign in to co.lab to register a device key',
+    });
+  }
 
-    if (!userId || !publicKey || !label) {
+  try {
+    const { userId, publicKey, label } = (req.body || {}) as RegisterKeyRequest;
+
+    if (userId !== undefined && userId !== caller.userId) {
+      return res.status(403).json({
+        success: false,
+        error: 'Keys can only be registered for the signed-in user',
+      });
+    }
+
+    if (!publicKey || !label || typeof label !== 'string') {
       return res.status(400).json({
         success: false,
-        error: 'Missing required fields: userId, publicKey, label',
+        error: 'Missing required fields: publicKey, label',
       });
     }
 
@@ -48,13 +72,24 @@ export default async function handler(
 
     const existingKey = await getPublicKeyByValue(normalizedKey);
     if (existingKey) {
+      if (existingKey.userId === caller.userId) {
+        return res.status(200).json({
+          success: true,
+          data: {
+            id: existingKey.id,
+            publicKey: existingKey.publicKey,
+            label: existingKey.label,
+            createdAt: existingKey.createdAt.toISOString(),
+          },
+        });
+      }
       return res.status(409).json({
         success: false,
         error: 'Public key already registered',
       });
     }
 
-    const userPublicKey = await registerPublicKey(userId, normalizedKey, label);
+    const userPublicKey = await registerPublicKey(caller.userId, normalizedKey, label.trim().slice(0, MAX_LABEL_LENGTH));
 
     return res.status(201).json({
       success: true,
