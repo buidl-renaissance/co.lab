@@ -11,7 +11,7 @@ config({ path: '.env' });
 let tursoClient: ReturnType<typeof createClient> | null = null;
 let dbInstance: ReturnType<typeof drizzle> | null = null;
 
-function getTursoClient() {
+export function getTursoClient() {
   if (tursoClient) {
     return tursoClient;
   }

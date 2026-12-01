@@ -1,5 +1,6 @@
 import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
+import { jsonColumn } from '@/lib/json-column';
 
 // Users table
 export const users = sqliteTable('users', {
@@ -30,23 +31,23 @@ export const collaborations = sqliteTable('collaborations', {
   id: text('id').primaryKey(),
   title: text('title').notNull(),
   description: text('description'),
-  template: text('template', { mode: 'json' }).notNull(),
+  template: jsonColumn<unknown>('template').notNull(),
   createdAt: integer('createdAt', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`).notNull(),
   updatedAt: integer('updatedAt', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`).notNull(),
-  answers: text('answers', { mode: 'json' }).notNull(),
-  participants: text('participants', { mode: 'json' }).notNull(),
+  answers: jsonColumn<Record<string, string>>('answers').notNull(),
+  participants: jsonColumn<string[]>('participants').notNull(),
   // Comma-separated list of user IDs for efficient querying
   collaboratorIds: text('collaboratorIds').default(''),
   status: text('status', { enum: ['active', 'completed', 'archived'] }).default('active').notNull(),
-  analysis: text('analysis', { mode: 'json' }),
-  transcripts: text('transcripts', { mode: 'json' }),
+  analysis: jsonColumn<unknown>('analysis'),
+  transcripts: jsonColumn<string[]>('transcripts'),
   summary: text('summary').default('').notNull(),
   createdByUserId: text('createdByUserId'),
-  eventDetails: text('eventDetails', { mode: 'json' }),
+  eventDetails: jsonColumn<unknown>('eventDetails'),
   // Sharing fields
   shareToken: text('shareToken').unique(),
   shareMode: text('shareMode', { enum: ['private', 'link', 'public'] }).default('private'),
-  tags: text('tags', { mode: 'json' }),
+  tags: jsonColumn<string[]>('tags'),
   // Entity card fields
   coverImageUrl: text('coverImageUrl'),
   category: text('category'),

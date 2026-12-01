@@ -66,7 +66,7 @@ Creates a new collaboration from a transcript.
 
 **GET** `/api/collaborations`
 
-Lists the caller's collaborations, with support for pagination and filtering. Requires auth and the `collab:read` scope. The old `username` query parameter is ignored.
+Lists the caller's collaborations, with support for pagination and filtering. Requires auth and the `collab:read` scope. The old `username` query parameter is ignored. JSON columns such as `tags` are decoded without throwing, so a bare string like `artwork` (rows written before JSON encoding) still returns as `["artwork"]` instead of 500ing the list.
 
 **Query Parameters:**
 | Parameter | Type | Description |

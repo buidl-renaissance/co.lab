@@ -4,6 +4,8 @@ import getHandler from '@/pages/api/collaborations/[id]';
 import shareHandler from '@/pages/api/collaborations/[id]/share';
 import legacyShareHandler from '@/pages/api/collaboration/[id]/share';
 import legacyGetHandler from '@/pages/api/collaboration/[id]';
+import mcpHandler from '@/pages/api/mcp';
+import { getTursoClient } from '@/db/drizzle';
 import { invoke } from '../helpers/http';
 import { bearerHeaders, makeCollaboration, makeUser, sessionHeaders } from '../helpers/fixtures';
 import type { User } from '@/db/user';
@@ -68,6 +70,29 @@ describe('GET /api/collaborations', () => {
   it('requires the collab:read scope', async () => {
     const res = await invoke(listHandler, { headers: await bearerHeaders(alice.id, ['user:read']) });
     expect(res.status).toBe(403);
+  });
+
+  it('lists with a Bearer token when tags is stored as a bare string, not JSON', async () => {
+    const messy = await makeCollaboration(alice, { title: 'Bare tags' });
+    await getTursoClient().execute({
+      sql: 'UPDATE collaborations SET tags = ? WHERE id = ?',
+      args: ['artwork', messy.id],
+    });
+
+    const headers = await bearerHeaders(alice.id, ['collab:read']);
+    const res = await invoke(listHandler, { headers });
+    expect(res.status).toBe(200);
+    const listed = (res.body.data as Collaboration[]).find((c) => c.id === messy.id);
+    expect(listed?.tags).toEqual(['artwork']);
+
+    const mcp = await invoke(mcpHandler, {
+      method: 'POST',
+      headers,
+      body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'listCollaborations', arguments: {} } },
+    });
+    expect(mcp.status).toBe(200);
+    const mcpRow = (mcp.body.result.content.data as Collaboration[]).find((c) => c.id === messy.id);
+    expect(mcpRow?.tags).toEqual(['artwork']);
   });
 });
 

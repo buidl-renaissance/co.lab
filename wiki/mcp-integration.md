@@ -203,7 +203,7 @@ Co.Lab exposes 12 MCP tools organized into three categories:
 
 ### listCollaborations
 
-Lists the collaborations the caller is a member of.
+Lists the collaborations the caller is a member of. Same membership rules and JSON decoding as `GET /api/collaborations` (a malformed `tags` value does not fail the call).
 
 **Arguments:** None
 
