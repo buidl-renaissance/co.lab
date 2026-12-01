@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { eq, sql, and, desc, type SQL } from 'drizzle-orm';
 import { Collaboration, ShareMode } from '@/data/collaboration';
 import type { CollaborationAccessRecord, Principal } from '@/lib/auth/access';
+import { asStringList } from '@/lib/json-column';
 import { db } from './drizzle';
 import { collaborations } from './schema';
 
@@ -31,7 +32,6 @@ export async function createCollaboration(
   // Build collaboratorIds directly from participant usernames
   const collaboratorIds = buildCollaboratorIds(participants);
   
-  // Drizzle handles JSON serialization automatically for columns with mode: 'json'
   const newCollaboration = {
     id,
     title: collaboration.title,
@@ -93,16 +93,18 @@ function mapDbResultToCollaboration(result: typeof collaborations.$inferSelect):
     template: result.template as Collaboration['template'],
     createdAt,
     updatedAt,
-    participants: (result.participants as string[]) || [],
-    answers: (result.answers as { [key: string]: string }) || {},
+    participants: asStringList(result.participants),
+    answers: (result.answers && typeof result.answers === 'object' && !Array.isArray(result.answers)
+      ? result.answers
+      : {}) as { [key: string]: string },
     status: result.status as Collaboration['status'],
     analysis: result.analysis as Collaboration['analysis'],
-    transcripts: (result.transcripts as string[]) || [],
+    transcripts: asStringList(result.transcripts),
     summary: result.summary || '',
     eventDetails: result.eventDetails as Collaboration['eventDetails'],
     shareToken: result.shareToken || undefined,
     shareMode: (result.shareMode as ShareMode) || 'private',
-    tags: (result.tags as string[]) || [],
+    tags: asStringList(result.tags),
     // Entity card fields
     coverImageUrl: result.coverImageUrl || undefined,
     category: result.category || undefined,
@@ -116,7 +118,7 @@ function mapDbResultToAccessRecord(result: typeof collaborations.$inferSelect): 
   return {
     ownerUserId: result.ownerUserId ?? null,
     createdByUserId: result.createdByUserId ?? null,
-    participants: Array.isArray(result.participants) ? (result.participants as string[]) : [],
+    participants: asStringList(result.participants),
     collaboratorIds: result.collaboratorIds ?? null,
     shareMode: (result.shareMode as ShareMode | null) ?? null,
   };

@@ -504,12 +504,12 @@ const results = await db
 
 ### JSON Field Handling
 
-Drizzle handles JSON serialization automatically for `mode: 'json'` columns:
+Collaboration JSON columns (`template`, `answers`, `participants`, `analysis`, `transcripts`, `eventDetails`, `tags`) use a TEXT decoder that JSON-stringifies on write and never throws on read. Older rows may store a bare tag (`artwork`) or a CSV instead of a JSON array; listing those returns a string list instead of 500ing.
 
 ```typescript
 // Reading
 const result = await db.select().from(collaborations).where(eq(collaborations.id, id));
-const template = result.template; // Already parsed JSON
+const template = result.template; // Parsed JSON, or the original string if it wasn't JSON
 
 // Writing
 await db.insert(collaborations).values({
