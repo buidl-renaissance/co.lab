@@ -63,7 +63,7 @@ Native integration with the Farcaster social protocol:
 
 - **Mini App**: Launch Co.Lab directly from Farcaster
 - **Frame Support**: Interactive frames for engagement
-- **Authentication**: Sign-In With Farcaster (SIWF) and Quick Auth
+- **Authentication**: Renaissance app sign-in on `/link-device`, Sign-In With Farcaster (SIWF), and Quick Auth
 - **User Profiles**: Farcaster username, display name, and profile picture
 
 ### 7. MCP API for AI Agents

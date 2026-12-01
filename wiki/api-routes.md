@@ -13,7 +13,7 @@ Collaboration endpoints require one of:
 
 - `Authorization: Bearer <access token>` from the PKI flow
 - `Authorization: Bearer clb_...` named API key
-- The signed `colab_session` cookie, set after a verified Farcaster sign-in (mini app Quick Auth, Sign in with Farcaster on `/link-device`, or `/api/auth/verify`)
+- The signed `colab_session` cookie, set after a verified sign-in (Renaissance app QR/deep-link on `/link-device`, mini app Quick Auth, Sign in with Farcaster, or `/api/auth/verify`)
 
 The old `user_session` cookie no longer authenticates anything. An invalid Bearer token returns 401 even if a session cookie is present. Cookie-authenticated `POST`/`PUT`/`DELETE` requests from origins that aren't on the CORS allowlist are rejected.
 
@@ -472,11 +472,23 @@ Retrieves the currently authenticated user.
 
 **GET** `/api/auth/session` returns `{ "success": true, "data": { "user": { ... } | null } }` for the signed `colab_session` cookie. **DELETE** signs out.
 
+### Sign in with Renaissance
+
+Primary `/link-device` path. Matches the Renaissance app QR protocol used by people.builddetroit.xyz: the browser starts a short-lived session, shows `renaissance://authenticate?token=&callbackUrl=&appName=co.lab`, and the app signs `Authenticate session: {token}` with the user's wallet.
+
+**POST** `/api/auth/renaissance/start` creates a pending session in Turso, sets a signed `colab_renaissance` cookie, and returns `{ "url", "expiresIn" }` (`expiresIn` is 300 seconds).
+
+**POST** `/api/auth/renaissance/complete` is the app callback. Body: `{ "token", "signature", "publicAddress" }`. It recovers the signer, looks up the People user at `PEOPLE_API_URL` (default `https://people.builddetroit.xyz`) `/api/users/address/:address`, upserts a co.lab user (Farcaster fid when People has a positive `farcasterId`, otherwise `r:{peopleId}`), and marks the session complete. It does not set `colab_session`. Username/displayName from the request body are ignored.
+
+**POST** `/api/auth/renaissance/status` is polled by the originating browser. It returns `{ "state": "pending" }` until complete, then sets `colab_session` and returns `{ "state": "completed", "user": { ... } }`.
+
 ### Sign in with Farcaster
+
+Secondary `/link-device` path.
 
 **POST** `/api/auth/siwf/start` opens a Farcaster relay channel and returns `{ "url", "expiresIn" }`. Show `url` as a link or QR code.
 
-**POST** `/api/auth/siwf/status` polls the channel. It returns `{ "state": "pending" }` until the user approves, then verifies the signed message and its nonce, sets the session cookie, and returns `{ "state": "completed", "user": { ... } }`.
+**POST** `/api/auth/siwf/status` polls the channel. It returns `{ "state": "pending" }` until the user approves, then verifies the signed message and its nonce, sets the session cookie, and returns `{ "state": "completed", "user": { ... } }`. If the Farcaster relay is down, it stays `{ "state": "pending" }` so the UI can retry instead of failing the sign-in.
 
 ### Mini App Sign-in
 
@@ -490,7 +502,7 @@ Retrieves the currently authenticated user.
 
 **POST** `/api/auth/pki/register-key`
 
-Registers an Ed25519 public key for the signed-in user. Requires the `colab_session` cookie; Bearer tokens and API keys are rejected with 401, so a device can only be linked by someone signed in on the web. Native apps should open `/link-device?pk=<hex>&label=<name>&redirect_uri=drifter://colab-linked`, which signs the user in, asks for approval, calls this endpoint, and redirects with `status=linked&keyId=<id>` or `status=cancelled`.
+Registers an Ed25519 public key for the signed-in user. Requires the `colab_session` cookie; Bearer tokens and API keys are rejected with 401, so a device can only be linked by someone signed in on the web. Native apps should open `/link-device?pk=<hex>&label=<name>&redirect_uri=drifter://colab-linked`, which signs the user in with Renaissance (Farcaster SIWF is secondary), asks for approval, calls this endpoint, and redirects with `status=linked&keyId=<id>` or `status=cancelled`.
 
 Returns 201 for a new key, 200 if the key is already yours, 403 if `userId` is sent and isn't the session user, and 409 if another user holds the key.
 

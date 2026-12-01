@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { applyMigrations, migrationFiles } from './helpers/migrations';
 
 const PHASE0 = '0007_phase0_access_control.sql';
+const RENAISSANCE_AUTH = '0008_renaissance_auth_sessions.sql';
 
 describe('migration 0007', () => {
   it('only adds columns and keeps existing rows intact', async () => {
@@ -42,6 +43,29 @@ describe('migration 0007', () => {
     expect(added.rows[0]).toMatchObject({ ownerUserId: null, usernameVerifiedAt: null, scopes: null });
 
     const statements = (await import('node:fs')).readFileSync(path.resolve(__dirname, '../drizzle', PHASE0), 'utf8');
+    expect(statements).not.toMatch(/\b(DROP|DELETE|UPDATE|RENAME)\b/i);
+    client.close();
+  });
+});
+
+describe('migration 0008', () => {
+  it('only adds renaissance_auth_sessions', async () => {
+    const client = createClient({ url: `file:${path.join(os.tmpdir(), `colab-mig-${randomUUID()}.sqlite3`)}` });
+    const files = migrationFiles();
+    expect(files).toContain(RENAISSANCE_AUTH);
+
+    await applyMigrations(client, files.filter((file) => file < RENAISSANCE_AUTH));
+    await applyMigrations(client, [RENAISSANCE_AUTH]);
+
+    const table = await client.execute(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'renaissance_auth_sessions'`
+    );
+    expect(table.rows).toHaveLength(1);
+
+    const statements = (await import('node:fs')).readFileSync(
+      path.resolve(__dirname, '../drizzle', RENAISSANCE_AUTH),
+      'utf8'
+    );
     expect(statements).not.toMatch(/\b(DROP|DELETE|UPDATE|RENAME)\b/i);
     client.close();
   });

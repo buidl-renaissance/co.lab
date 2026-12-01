@@ -36,8 +36,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     return res.status(400).json({ success: false, error: 'No sign-in in progress. Start again.' });
   }
 
+  let status;
   try {
-    const status = await getSiwfChannelStatus(pending.channelToken);
+    status = await getSiwfChannelStatus(pending.channelToken);
+  } catch (error) {
+    console.warn('Farcaster relay status unavailable, will retry:', error);
+    return res.status(200).json({ success: true, data: { state: 'pending' } });
+  }
+
+  try {
     if (status.state === 'pending' || !status.message || !status.signature) {
       return res.status(200).json({ success: true, data: { state: 'pending' } });
     }
@@ -71,7 +78,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
       },
     });
   } catch (error) {
-    console.error('Error checking Farcaster sign-in:', error);
-    return res.status(502).json({ success: false, error: 'Could not check Farcaster sign-in' });
+    console.error('Error completing Farcaster sign-in:', error);
+    return res.status(200).json({ success: true, data: { state: 'pending' } });
   }
 }

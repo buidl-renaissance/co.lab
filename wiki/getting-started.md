@@ -48,12 +48,15 @@ touch .env.local
 | `TURSO_DATABASE_URL` | Turso database URL | `file:./dev.sqlite3` |
 | `TURSO_AUTH_TOKEN` | Turso auth token | (uses local SQLite) |
 
-#### Farcaster Integration
+#### Auth
 
 | Variable | Description | Required |
 |----------|-------------|----------|
 | `NEXT_PUBLIC_APP_URL` | Canonical app URL | For production |
-| `NEYNAR_API_KEY` | Neynar API key for Farcaster auth | For Farcaster features |
+| `JWT_SECRET` | Signs access tokens | Production |
+| `SESSION_SECRET` | Signs `colab_session`; falls back to `JWT_SECRET` | Optional |
+| `PEOPLE_API_URL` | Renaissance identity API (no secret) | Optional (default `https://people.builddetroit.xyz`) |
+| `NEYNAR_API_KEY` | Neynar API key for Farcaster profile lookup | For Farcaster features |
 | `FARCASTER_SIGNER_UUID` | Farcaster signer UUID | Future use |
 
 #### File Storage
