@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
-import { eq, sql, and, desc } from 'drizzle-orm';
+import { eq, sql, and, desc, type SQL } from 'drizzle-orm';
 import { Collaboration, ShareMode } from '@/data/collaboration';
+import type { CollaborationAccessRecord, Principal } from '@/lib/auth/access';
 import { db } from './drizzle';
 import { collaborations } from './schema';
 
@@ -15,6 +16,7 @@ function buildCollaboratorIds(usernames: string[]): string {
 export async function createCollaboration(
   collaboration: Omit<Collaboration, 'id' | 'createdAt' | 'updatedAt'> & {
     createdByUsername?: string | null;
+    ownerUserId?: string | null;
   }
 ): Promise<Collaboration> {
   const id = uuidv4();
@@ -54,12 +56,14 @@ export async function createCollaboration(
     category: collaboration.category || null,
     capacity: collaboration.capacity || null,
     rsvpCount: collaboration.rsvpCount ?? 0,
+    ownerUserId: collaboration.ownerUserId || null,
   };
 
   await db.insert(collaborations).values(newCollaboration);
   
   return {
     ...collaboration,
+    ownerUserId: collaboration.ownerUserId || undefined,
     id,
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
@@ -104,7 +108,74 @@ function mapDbResultToCollaboration(result: typeof collaborations.$inferSelect):
     category: result.category || undefined,
     capacity: result.capacity || undefined,
     rsvpCount: result.rsvpCount ?? 0,
+    ownerUserId: result.ownerUserId || undefined,
   };
+}
+
+function mapDbResultToAccessRecord(result: typeof collaborations.$inferSelect): CollaborationAccessRecord {
+  return {
+    ownerUserId: result.ownerUserId ?? null,
+    createdByUserId: result.createdByUserId ?? null,
+    participants: Array.isArray(result.participants) ? (result.participants as string[]) : [],
+    collaboratorIds: result.collaboratorIds ?? null,
+    shareMode: (result.shareMode as ShareMode | null) ?? null,
+  };
+}
+
+export async function getCollaborationWithAccess(
+  id: string
+): Promise<{ collaboration: Collaboration; access: CollaborationAccessRecord } | null> {
+  const results = await db.select().from(collaborations).where(eq(collaborations.id, id)).limit(1);
+  if (results.length === 0) return null;
+  return {
+    collaboration: mapDbResultToCollaboration(results[0]),
+    access: mapDbResultToAccessRecord(results[0]),
+  };
+}
+
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+function containsLike(column: typeof collaborations.participants | typeof collaborations.collaboratorIds, needle: string): SQL {
+  return sql`${column} LIKE ${'%' + escapeLike(needle) + '%'} ESCAPE '\\'`;
+}
+
+/** SQL twin of `isMember` in lib/auth/access.ts. */
+function membershipCondition(principal: Principal): SQL {
+  const { userId, username } = principal;
+  const clauses: SQL[] = [
+    sql`${collaborations.ownerUserId} = ${userId}`,
+    sql`(${collaborations.ownerUserId} IS NULL AND ${collaborations.createdByUserId} = ${userId})`,
+    containsLike(collaborations.participants, JSON.stringify(userId)),
+  ];
+  if (username) {
+    clauses.push(
+      sql`(${collaborations.ownerUserId} IS NULL AND ${collaborations.createdByUserId} = ${username})`,
+      containsLike(collaborations.participants, JSON.stringify(username)),
+      containsLike(collaborations.collaboratorIds, `,${username},`)
+    );
+  }
+  return sql`(${sql.join(clauses, sql` OR `)})`;
+}
+
+export async function getMemberCollaborationsWithAccess(
+  principal: Principal
+): Promise<Array<{ collaboration: Collaboration; access: CollaborationAccessRecord }>> {
+  const results = await db
+    .select()
+    .from(collaborations)
+    .where(membershipCondition(principal))
+    .orderBy(desc(collaborations.updatedAt));
+  return results.map((row) => ({
+    collaboration: mapDbResultToCollaboration(row),
+    access: mapDbResultToAccessRecord(row),
+  }));
+}
+
+/** Every collaboration the principal is a member of, newest first. */
+export async function getCollaborationsForPrincipal(principal: Principal): Promise<Collaboration[]> {
+  return (await getMemberCollaborationsWithAccess(principal)).map((c) => c.collaboration);
 }
 
 export async function getCollaborationById(id: string): Promise<Collaboration | null> {
@@ -277,11 +348,15 @@ export interface CollaborationListResult {
   hasMore: boolean;
 }
 
-export async function listCollaborations(params: CollaborationListParams = {}): Promise<CollaborationListResult> {
+/** Paginated list restricted to collaborations the principal is a member of. */
+export async function listCollaborations(
+  principal: Principal,
+  params: CollaborationListParams = {}
+): Promise<CollaborationListResult> {
   const { q, template, status, tag, limit = 20, offset = 0 } = params;
   
   // Build WHERE conditions
-  const conditions: ReturnType<typeof eq>[] = [];
+  const conditions: SQL[] = [membershipCondition(principal)];
   
   // Search query - search in title and description
   if (q) {
@@ -312,25 +387,17 @@ export async function listCollaborations(params: CollaborationListParams = {}): 
     );
   }
   
-  // Build query with conditions
-  let query = db.select().from(collaborations);
-  
-  if (conditions.length > 0) {
-    // @ts-expect-error - Drizzle typing complexity
-    query = query.where(and(...conditions));
-  }
+  const where = and(...conditions);
   
   // Get total count
-  const countQuery = db.select({ count: sql<number>`count(*)` }).from(collaborations);
-  if (conditions.length > 0) {
-    // @ts-expect-error - Drizzle typing complexity
-    countQuery.where(and(...conditions));
-  }
-  const countResult = await countQuery;
+  const countResult = await db.select({ count: sql<number>`count(*)` }).from(collaborations).where(where);
   const total = Number(countResult[0]?.count || 0);
   
   // Apply pagination and ordering
-  const results = await query
+  const results = await db
+    .select()
+    .from(collaborations)
+    .where(where)
     .orderBy(desc(collaborations.updatedAt))
     .limit(limit)
     .offset(offset);
@@ -381,7 +448,6 @@ export async function getPublicCollaborations(params: Omit<CollaborationListPara
   const countResult = await db
     .select({ count: sql<number>`count(*)` })
     .from(collaborations)
-    // @ts-expect-error - Drizzle typing complexity
     .where(and(...conditions));
   const total = Number(countResult[0]?.count || 0);
   
@@ -389,7 +455,6 @@ export async function getPublicCollaborations(params: Omit<CollaborationListPara
   const results = await db
     .select()
     .from(collaborations)
-    // @ts-expect-error - Drizzle typing complexity
     .where(and(...conditions))
     .orderBy(desc(collaborations.updatedAt))
     .limit(limit)

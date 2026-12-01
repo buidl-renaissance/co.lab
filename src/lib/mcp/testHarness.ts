@@ -1,5 +1,15 @@
 import { globalToolRegistry } from './registry';
 import { registerMcpTools } from './config';
+import type { McpCallContext, McpToolCallParams } from './types';
+
+const selfTestContext: McpCallContext = {
+  userId: 'self-test',
+  scopes: ['*'],
+  authMethod: 'jwt',
+  principal: { userId: 'self-test', username: null },
+};
+
+const callTool = (params: McpToolCallParams) => globalToolRegistry.callTool(params, selfTestContext);
 
 export interface McpSelfTestResult {
   success: boolean;
@@ -43,7 +53,7 @@ export async function runMcpSelfTest(): Promise<McpSelfTestResult> {
 
   // Test listCollaborations - should not throw
   try {
-    await globalToolRegistry.callTool({
+    await callTool({
       name: 'listCollaborations',
       arguments: {},
     });
@@ -54,7 +64,7 @@ export async function runMcpSelfTest(): Promise<McpSelfTestResult> {
 
   // Test listCollaborationsByUsername with a sample username
   try {
-    await globalToolRegistry.callTool({
+    await callTool({
       name: 'listCollaborationsByUsername',
       arguments: { username: 'test-user' },
     });
@@ -65,7 +75,7 @@ export async function runMcpSelfTest(): Promise<McpSelfTestResult> {
 
   // Test getCollaboration with non-existent ID (should return success: false, not throw)
   try {
-    const result = await globalToolRegistry.callTool({
+    const result = await callTool({
       name: 'getCollaboration',
       arguments: { id: 'non-existent-id' },
     });
@@ -79,7 +89,7 @@ export async function runMcpSelfTest(): Promise<McpSelfTestResult> {
 
   // Test getUserByFid with a sample FID (should return success: false for non-existent)
   try {
-    const result = await globalToolRegistry.callTool({
+    const result = await callTool({
       name: 'getUserByFid',
       arguments: { fid: '999999999' },
     });
@@ -95,7 +105,7 @@ export async function runMcpSelfTest(): Promise<McpSelfTestResult> {
 
   // Test getUserByUsername with a sample username
   try {
-    const result = await globalToolRegistry.callTool({
+    const result = await callTool({
       name: 'getUserByUsername',
       arguments: { username: 'test-user' },
     });
@@ -111,7 +121,7 @@ export async function runMcpSelfTest(): Promise<McpSelfTestResult> {
 
   // Test listGithubRepos - should not throw
   try {
-    await globalToolRegistry.callTool({
+    await callTool({
       name: 'listGithubRepos',
       arguments: {},
     });
@@ -122,7 +132,7 @@ export async function runMcpSelfTest(): Promise<McpSelfTestResult> {
 
   // Test getGithubIssueLinks with a sample collaboration ID
   try {
-    await globalToolRegistry.callTool({
+    await callTool({
       name: 'getGithubIssueLinks',
       arguments: { collaborationId: 'non-existent-id' },
     });
@@ -133,7 +143,7 @@ export async function runMcpSelfTest(): Promise<McpSelfTestResult> {
 
   // Test validation: updateCollaboration without required id should throw
   try {
-    await globalToolRegistry.callTool({
+    await callTool({
       name: 'updateCollaboration',
       arguments: { title: 'Test' },
     });
@@ -144,7 +154,7 @@ export async function runMcpSelfTest(): Promise<McpSelfTestResult> {
 
   // Test validation: deleteCollaboration without required id should throw
   try {
-    await globalToolRegistry.callTool({
+    await callTool({
       name: 'deleteCollaboration',
       arguments: {},
     });
@@ -155,7 +165,7 @@ export async function runMcpSelfTest(): Promise<McpSelfTestResult> {
 
   // Test validation: createCollaboration without required fields should throw
   try {
-    await globalToolRegistry.callTool({
+    await callTool({
       name: 'createCollaboration',
       arguments: { title: 'Test' },
     });

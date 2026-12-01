@@ -2,11 +2,14 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { getPublicKeyByValue, verifyAndConsumeNonce, createRefreshToken } from '@/db/auth';
 import { verifyEd25519Signature, isValidPublicKey } from '@/lib/ed25519';
 import { createAccessToken } from '@/lib/jwt';
+import { normalizeRequestedScopes, SCOPES } from '@/lib/auth/scopes';
 
 interface VerifyRequest {
   publicKey: string;
   signature: string;
   nonce: string;
+  /** Optional. Defaults to ['*'] for existing clients; Drifter should request only what it needs. */
+  scopes?: string[];
 }
 
 interface VerifyResponse {
@@ -16,6 +19,7 @@ interface VerifyResponse {
     refreshToken: string;
     expiresIn: number;
     tokenType: string;
+    scopes: string[];
   };
   error?: string;
 }
@@ -29,12 +33,20 @@ export default async function handler(
   }
 
   try {
-    const { publicKey, signature, nonce } = req.body as VerifyRequest;
+    const { publicKey, signature, nonce, scopes: requestedScopes } = req.body as VerifyRequest;
 
     if (!publicKey || !signature || !nonce) {
       return res.status(400).json({
         success: false,
         error: 'Missing required fields: publicKey, signature, nonce',
+      });
+    }
+
+    const scopes = normalizeRequestedScopes(requestedScopes);
+    if (!scopes) {
+      return res.status(400).json({
+        success: false,
+        error: `Invalid scopes. Allowed: *, ${SCOPES.join(', ')}`,
       });
     }
 
@@ -71,8 +83,8 @@ export default async function handler(
       });
     }
 
-    const accessToken = await createAccessToken(userPublicKey.userId, ['*']);
-    const refreshToken = await createRefreshToken(userPublicKey.userId);
+    const accessToken = await createAccessToken(userPublicKey.userId, scopes);
+    const refreshToken = await createRefreshToken(userPublicKey.userId, scopes);
 
     return res.status(200).json({
       success: true,
@@ -81,6 +93,7 @@ export default async function handler(
         refreshToken,
         expiresIn: 900,
         tokenType: 'Bearer',
+        scopes,
       },
     });
   } catch (error) {

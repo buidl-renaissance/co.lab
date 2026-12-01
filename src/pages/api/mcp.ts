@@ -4,10 +4,23 @@ import {
   JsonRpcResponse,
   JsonRpcErrorObject,
   JsonValue,
+  McpAccessError,
+  McpCallContext,
 } from '@/lib/mcp/types';
 import { globalToolRegistry } from '@/lib/mcp/registry';
 import { registerMcpTools, toolDefinitions } from '@/lib/mcp/config';
 import { validateMcpRequest, checkToolAccess, McpUser } from '@/lib/mcp/auth';
+import { getUserById, verifiedUsername } from '@/db/user';
+
+async function buildCallContext(user: McpUser): Promise<McpCallContext | null> {
+  const base = { userId: user.userId, scopes: user.scopes, authMethod: user.authMethod };
+  if (user.authMethod === 'legacy') {
+    return { ...base, principal: null };
+  }
+  const dbUser = await getUserById(user.userId);
+  if (!dbUser) return null;
+  return { ...base, principal: { userId: dbUser.id, username: verifiedUsername(dbUser) } };
+}
 
 const rateLimitWindowMs = 60_000;
 const rateLimitMaxRequests = 60;
@@ -66,6 +79,11 @@ export default async function handler(
   }
 
   const mcpUser: McpUser = authResult.user;
+  const callContext = await buildCallContext(mcpUser);
+  if (!callContext) {
+    res.status(401).json(makeError(null, 401, 'Unknown user for this credential'));
+    return;
+  }
 
   const ip =
     (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
@@ -139,7 +157,7 @@ export default async function handler(
       const result = await globalToolRegistry.callTool({
         name,
         arguments: args as JsonValue | undefined,
-      });
+      }, callContext);
 
       res.status(200).json({
         jsonrpc: '2.0',
@@ -151,6 +169,10 @@ export default async function handler(
 
     res.status(404).json(makeError(id, -32601, 'Method not found'));
   } catch (error) {
+    if (error instanceof McpAccessError) {
+      res.status(403).json(makeError(id, 403, error.message));
+      return;
+    }
     console.error('MCP handler error:', error);
     res.status(500).json(
       makeError(id, -32603, 'Internal MCP server error', {

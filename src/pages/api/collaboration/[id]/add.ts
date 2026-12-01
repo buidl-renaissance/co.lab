@@ -1,8 +1,8 @@
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getCollaborationById, updateCollaboration } from '@/db/collaboration';
+import { updateCollaboration } from '@/db/collaboration';
 import { analyzeTranscript } from '@/lib/analyze';
 import { Collaboration } from '@/data/collaboration';
-import { getAuthenticatedUser } from '@/lib/middleware/farcasterUser';
+import { loadCollaborationFor, requireCaller } from '@/lib/auth/guards';
 
 type ResponseData = {
   success: boolean;
@@ -44,18 +44,12 @@ export default async function handler(
   }
 
   try {
-    // Extract authenticated user from frame context
-    const user = await getAuthenticatedUser(req);
+    const user = await requireCaller(req, res, 'collab:write', ['updateCollaboration']);
+    if (!user) return;
 
-    // Get the existing collaboration
-    const collaboration = await getCollaborationById(id);
-    
-    if (!collaboration) {
-      return res.status(404).json({
-        success: false,
-        error: 'Collaboration not found'
-      });
-    }
+    const found = await loadCollaborationFor(res, id, user, 'member');
+    if (!found) return;
+    const { collaboration } = found;
 
     // Analyze the new transcript
     const updatedAnalysis = await analyzeTranscript(

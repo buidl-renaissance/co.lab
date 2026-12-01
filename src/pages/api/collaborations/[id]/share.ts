@@ -1,5 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getCollaborationById, generateShareToken, revokeShareToken } from '@/db/collaboration';
+import { generateShareToken, revokeShareToken } from '@/db/collaboration';
+import { applyCors } from '@/lib/http/cors';
+import { collaborationIdFrom, loadCollaborationFor, requireCaller } from '@/lib/auth/guards';
 
 type ResponseData = {
   success: boolean;
@@ -10,41 +12,25 @@ type ResponseData = {
   error?: string;
 };
 
+/** POST creates a share link, DELETE revokes it. Owner only; requires the `collab:share` scope. */
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse<ResponseData>
 ) {
-  // Enable CORS
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST,DELETE,OPTIONS');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
-  );
+  if (applyCors(req, res, { methods: ['POST', 'DELETE'] })) return;
 
-  if (req.method === 'OPTIONS') {
-    res.status(200).end();
-    return;
+  if (req.method !== 'POST' && req.method !== 'DELETE') {
+    return res.status(405).json({ success: false, error: 'Method not allowed' });
   }
 
-  const { id } = req.query;
+  const id = collaborationIdFrom(req, res);
+  if (!id) return;
 
-  if (!id || typeof id !== 'string') {
-    return res.status(400).json({
-      success: false,
-      error: 'Missing or invalid collaboration ID',
-    });
-  }
+  const caller = await requireCaller(req, res, 'collab:share');
+  if (!caller) return;
 
-  // Verify the collaboration exists
-  const collaboration = await getCollaborationById(id);
-  if (!collaboration) {
-    return res.status(404).json({
-      success: false,
-      error: 'Collaboration not found',
-    });
-  }
+  const found = await loadCollaborationFor(res, id, caller, 'owner');
+  if (!found) return;
 
   if (req.method === 'POST') {
     try {
@@ -70,28 +56,24 @@ export default async function handler(
     }
   }
 
-  if (req.method === 'DELETE') {
-    try {
-      const revoked = await revokeShareToken(id);
-      
-      if (!revoked) {
-        return res.status(500).json({
-          success: false,
-          error: 'Failed to revoke share token',
-        });
-      }
-
-      return res.status(200).json({
-        success: true,
-      });
-    } catch (error) {
-      console.error('Error revoking share token:', error);
+  try {
+    const revoked = await revokeShareToken(id);
+    
+    if (!revoked) {
       return res.status(500).json({
         success: false,
         error: 'Failed to revoke share token',
       });
     }
-  }
 
-  return res.status(405).json({ success: false, error: 'Method not allowed' });
+    return res.status(200).json({
+      success: true,
+    });
+  } catch (error) {
+    console.error('Error revoking share token:', error);
+    return res.status(500).json({
+      success: false,
+      error: 'Failed to revoke share token',
+    });
+  }
 }

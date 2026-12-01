@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getCollaborationById, updateCollaboration } from '@/db/collaboration';
+import { updateCollaboration } from '@/db/collaboration';
+import { loadCollaborationFor, requireCaller } from '@/lib/auth/guards';
 import { Collaboration } from '@/data/collaboration';
 import {
   createExternalEvent,
@@ -33,14 +34,12 @@ export default async function handler(
   }
 
   try {
-    // Get the existing collaboration
-    const collaboration = await getCollaborationById(id);
-    if (!collaboration) {
-      return res.status(404).json({
-        success: false,
-        error: 'Collaboration not found',
-      });
-    }
+    const caller = await requireCaller(req, res, 'collab:write', ['updateCollaboration']);
+    if (!caller) return;
+
+    const found = await loadCollaborationFor(res, id, caller, 'member');
+    if (!found) return;
+    const { collaboration } = found;
 
     // Verify this is an event collaboration
     if (collaboration.template.id !== 'event') {

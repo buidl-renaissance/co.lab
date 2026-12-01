@@ -64,7 +64,18 @@ export interface McpToolCallResult {
   content: JsonValue;
 }
 
-export type ToolHandler = (args: JsonValue | undefined) => Promise<JsonValue>;
+export interface McpCallContext {
+  userId: string;
+  scopes: string[];
+  authMethod: 'jwt' | 'api_key' | 'legacy';
+  /** Null for the shared legacy MCP_API_KEY, which isn't tied to a user. */
+  principal: { userId: string; username: string | null } | null;
+}
+
+export type ToolHandler = (args: JsonValue | undefined, context: McpCallContext) => Promise<JsonValue>;
+
+/** Thrown by a tool when the caller may not use it; answered as a JSON-RPC 403. */
+export class McpAccessError extends Error {}
 
 export interface RegisteredTool {
   definition: McpToolDefinition;

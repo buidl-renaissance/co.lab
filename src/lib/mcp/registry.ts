@@ -1,5 +1,6 @@
 import {
   JsonValue,
+  McpCallContext,
   McpToolDefinition,
   McpToolListResult,
   McpToolCallParams,
@@ -25,13 +26,13 @@ export class ToolRegistry {
     };
   }
 
-  async callTool(params: McpToolCallParams): Promise<McpToolCallResult> {
+  async callTool(params: McpToolCallParams, context: McpCallContext): Promise<McpToolCallResult> {
     const tool = this.tools.get(params.name);
     if (!tool) {
       throw new Error(`Unknown tool: ${params.name}`);
     }
 
-    const content: JsonValue = await tool.handler(params.arguments);
+    const content: JsonValue = await tool.handler(params.arguments, context);
     return { content };
   }
 }

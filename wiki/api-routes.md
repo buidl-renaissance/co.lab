@@ -7,6 +7,18 @@ This document provides complete documentation for all REST API endpoints in Co.L
 Development: `http://localhost:3000`  
 Production: `https://co.lab.builddetroit.xyz`
 
+## Authentication
+
+Collaboration endpoints require one of:
+
+- `Authorization: Bearer <access token>` from the PKI flow
+- `Authorization: Bearer clb_...` named API key
+- The signed `colab_session` cookie, set after a verified Farcaster sign-in (mini app Quick Auth, Sign in with Farcaster on `/link-device`, or `/api/auth/verify`)
+
+The old `user_session` cookie no longer authenticates anything. An invalid Bearer token returns 401 even if a session cookie is present. Cookie-authenticated `POST`/`PUT`/`DELETE` requests from origins that aren't on the CORS allowlist are rejected.
+
+Results are limited to collaborations the caller is a member of (owner, or listed participant). A collaboration the caller can't see returns 404; an action reserved for the owner returns 403.
+
 ---
 
 ## Collaboration APIs
@@ -54,7 +66,7 @@ Creates a new collaboration from a transcript.
 
 **GET** `/api/collaborations`
 
-Lists all collaborations with support for pagination and filtering.
+Lists the caller's collaborations, with support for pagination and filtering. Requires auth and the `collab:read` scope. The old `username` query parameter is ignored.
 
 **Query Parameters:**
 | Parameter | Type | Description |
@@ -99,7 +111,7 @@ Lists all collaborations with support for pagination and filtering.
 
 **GET** `/api/collaborations/[id]`
 
-Retrieves a single collaboration by ID. No authentication required.
+Retrieves a single collaboration by ID, with the same access rules as `GET /api/collaborations/[id]`. `PUT` requires membership and the `collab:write` scope, and can't change `shareToken`, `shareMode`, or ownership. Members can read it; anyone can read a collaboration with shareMode `public`. Otherwise returns 404.
 
 **Response:**
 ```json
@@ -201,7 +213,7 @@ Updates an existing transcript at a specific index.
 
 **POST** `/api/collaborations/[id]/share`
 
-Generates a share token and sets shareMode to `link`.
+Generates a share token and sets shareMode to `link`. Owner only; requires the `collab:share` scope.
 
 **Response:**
 ```json
@@ -222,7 +234,7 @@ Also available at: `POST /api/collaboration/[id]/share` (legacy singular path)
 
 **DELETE** `/api/collaborations/[id]/share`
 
-Revokes the share token and sets shareMode back to `private`.
+Revokes the share token and sets shareMode back to `private`. Owner only; requires the `collab:share` scope.
 
 **Response:**
 ```json
@@ -454,18 +466,38 @@ Retrieves the currently authenticated user.
 
 ---
 
+## Session APIs
+
+### Get Session
+
+**GET** `/api/auth/session` returns `{ "success": true, "data": { "user": { ... } | null } }` for the signed `colab_session` cookie. **DELETE** signs out.
+
+### Sign in with Farcaster
+
+**POST** `/api/auth/siwf/start` opens a Farcaster relay channel and returns `{ "url", "expiresIn" }`. Show `url` as a link or QR code.
+
+**POST** `/api/auth/siwf/status` polls the channel. It returns `{ "state": "pending" }` until the user approves, then verifies the signed message and its nonce, sets the session cookie, and returns `{ "state": "completed", "user": { ... } }`.
+
+### Mini App Sign-in
+
+**POST** `/api/auth/miniapp` with `{ fid, username, displayName, pfpUrl, quickAuthToken }`. A session is only issued when `quickAuthToken` (from `sdk.quickAuth.getToken()`) verifies for the same fid; the username is then taken from Neynar or the Farcaster name registry, not from the request.
+
+---
+
 ## PKI Authentication APIs
 
 ### Register Public Key
 
 **POST** `/api/auth/pki/register-key`
 
-Registers an Ed25519 public key for a user.
+Registers an Ed25519 public key for the signed-in user. Requires the `colab_session` cookie; Bearer tokens and API keys are rejected with 401, so a device can only be linked by someone signed in on the web. Native apps should open `/link-device?pk=<hex>&label=<name>&redirect_uri=drifter://colab-linked`, which signs the user in, asks for approval, calls this endpoint, and redirects with `status=linked&keyId=<id>` or `status=cancelled`.
+
+Returns 201 for a new key, 200 if the key is already yours, 403 if `userId` is sent and isn't the session user, and 409 if another user holds the key.
 
 **Request Body:**
 ```json
 {
-  "userId": "string (required)",
+  "userId": "string (optional, must match the session user)",
   "publicKey": "string (required, 64-char hex Ed25519 public key)",
   "label": "string (required)"
 }
@@ -525,9 +557,12 @@ Verifies the Ed25519 signature and issues tokens.
 {
   "publicKey": "string (required)",
   "signature": "string (required, 128-char hex Ed25519 signature)",
-  "nonce": "string (required)"
+  "nonce": "string (required)",
+  "scopes": ["user:read", "collab:read", "collab:write", "collab:share"]
 }
 ```
+
+`scopes` is optional and defaults to `["*"]`. Allowed values: `*`, `user:read`, `collab:read`, `collab:write`, `collab:share`, `collab:delete`, `github:read`. Unknown scopes return 400. Refreshed tokens keep the same scopes.
 
 **Response:**
 ```json
@@ -537,7 +572,8 @@ Verifies the Ed25519 signature and issues tokens.
     "accessToken": "JWT",
     "refreshToken": "64-char-token",
     "expiresIn": 900,
-    "tokenType": "Bearer"
+    "tokenType": "Bearer",
+    "scopes": ["user:read", "collab:read", "collab:write", "collab:share"]
   }
 }
 ```

@@ -43,7 +43,7 @@ export default async function handler(
       });
     }
 
-    const accessToken = await createAccessToken(result.userId, ['*']);
+    const accessToken = await createAccessToken(result.userId, result.scopes ?? ['*']);
 
     return res.status(200).json({
       success: true,

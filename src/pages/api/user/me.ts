@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { getUserById } from '@/db/user';
 import { NEYNAR_API_KEY } from '@/lib/framesConfig';
 import { getOrCreateUserByFid, upsertFarcasterAccount } from '@/db/user';
+import { readSession } from '@/lib/auth/session';
 
 type ResponseData = {
   user: {
@@ -53,7 +54,7 @@ export default async function handler(
                 username: verifiedData.username,
                 displayName: verifiedData.display_name,
                 pfpUrl: verifiedData.pfp_url,
-              });
+              }, { usernameVerified: true });
               
               if (verifiedData.username) {
                 await upsertFarcasterAccount(user.id, {
@@ -69,6 +70,14 @@ export default async function handler(
         } catch (verifyError) {
           console.error('Quick Auth verification failed:', verifyError);
         }
+      }
+    }
+
+    if (!user) {
+      const session = readSession(req);
+      if (session) {
+        user = await getUserById(session.uid);
+        source = user ? 'session' : null;
       }
     }
 

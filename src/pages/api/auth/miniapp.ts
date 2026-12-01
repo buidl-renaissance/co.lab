@@ -1,9 +1,14 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { getOrCreateUserByFid, upsertFarcasterAccount } from '@/db/user';
+import { getOrCreateUserByFid, getUserByFid, upsertVerifiedFarcasterUser, type User } from '@/db/user';
+import { lookupFarcasterProfile, verifyQuickAuthToken } from '@/lib/auth/farcaster';
+import { setVerifiedSession } from '@/lib/auth/session';
 
 /**
- * Authenticate user from Farcaster Mini App SDK context
- * This endpoint receives user data from the SDK's context.user and creates/updates the user
+ * Authenticate user from Farcaster Mini App SDK context.
+ *
+ * With a Quick Auth token (`sdk.quickAuth.getToken()`) the fid is verified, the username is taken
+ * from a trusted lookup, and a signed session is issued. Without one, the context is only used to
+ * show who is signed in: no session is issued and an existing user's username is never changed.
  */
 export default async function handler(
   req: NextApiRequest,
@@ -14,51 +19,56 @@ export default async function handler(
   }
 
   try {
-    const { fid, username, displayName, pfpUrl } = req.body as {
+    const { fid, username, displayName, pfpUrl, quickAuthToken } = req.body as {
       fid?: string;
       username?: string;
       displayName?: string;
       pfpUrl?: string;
+      quickAuthToken?: string;
     };
 
-    if (!fid) {
-      return res.status(400).json({ error: 'fid is required' });
-    }
+    const bearer = req.headers.authorization?.startsWith('Bearer ')
+      ? req.headers.authorization.slice('Bearer '.length).trim()
+      : undefined;
+    const token = quickAuthToken || bearer;
 
-    console.log('🔐 [MINIAPP AUTH] Authenticating mini app user:', { fid, username, displayName });
-    console.log('🔐 [MINIAPP AUTH] Request headers:', {
-      origin: req.headers.origin,
-      referer: req.headers.referer,
-      'user-agent': req.headers['user-agent']?.substring(0, 50),
-    });
+    let user: User;
+    let verified = false;
 
-    // Get or create user in database
-    const user = await getOrCreateUserByFid(fid, {
-      fid,
-      username: username || undefined,
-      displayName: displayName || undefined,
-      pfpUrl: pfpUrl || undefined,
-    });
+    if (token) {
+      const verifiedFid = await verifyQuickAuthToken(token);
+      if (!verifiedFid) {
+        return res.status(401).json({ error: 'Invalid Quick Auth token' });
+      }
+      if (fid && String(fid) !== verifiedFid) {
+        return res.status(401).json({ error: 'fid does not match the Quick Auth token' });
+      }
 
-    // Link/update Farcaster account
-    if (username) {
-      await upsertFarcasterAccount(user.id, {
-        fid,
-        username,
+      const profile = await lookupFarcasterProfile(verifiedFid);
+      user = await upsertVerifiedFarcasterUser(verifiedFid, {
+        username: profile.username,
+        displayName: profile.displayName || displayName || undefined,
+        pfpUrl: profile.pfpUrl || pfpUrl || undefined,
+      });
+      setVerifiedSession(res, user.id);
+      verified = true;
+    } else {
+      if (!fid) {
+        return res.status(400).json({ error: 'fid is required' });
+      }
+
+      const existing = await getUserByFid(String(fid));
+      user = existing ?? await getOrCreateUserByFid(String(fid), {
+        fid: String(fid),
+        username: username || undefined,
+        displayName: displayName || undefined,
+        pfpUrl: pfpUrl || undefined,
       });
     }
 
-    // Set session cookie
-    res.setHeader('Set-Cookie', `user_session=${user.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400`); // 24 hours
-
-    console.log('✅ [MINIAPP AUTH] User authenticated successfully:', {
-      userId: user.id,
-      fid: user.fid,
-      username: user.username,
-    });
-
     return res.status(200).json({
       success: true,
+      verified,
       user: {
         id: user.id,
         fid: user.fid,
@@ -72,4 +82,3 @@ export default async function handler(
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
-

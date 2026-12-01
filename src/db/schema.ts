@@ -8,6 +8,9 @@ export const users = sqliteTable('users', {
   username: text('username'),
   displayName: text('displayName'),
   pfpUrl: text('pfpUrl'),
+  // Set only when `username` came from a trusted source (Neynar or the fname registry) for this fid.
+  // Username-based collaboration membership is honored only while this is set.
+  usernameVerifiedAt: integer('usernameVerifiedAt', { mode: 'timestamp' }),
   createdAt: integer('createdAt', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`).notNull(),
   updatedAt: integer('updatedAt', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`).notNull(),
 });
@@ -49,6 +52,8 @@ export const collaborations = sqliteTable('collaborations', {
   category: text('category'),
   capacity: integer('capacity'),
   rsvpCount: integer('rsvpCount').default(0),
+  // Real users.id of the owner. `createdByUserId` holds a username, so it is only a fallback.
+  ownerUserId: text('ownerUserId'),
 });
 
 // GitHub Accounts table
@@ -134,6 +139,8 @@ export const refreshTokens = sqliteTable('refresh_tokens', {
   tokenHash: text('tokenHash').notNull(), // bcrypt hash of the raw token
   expiresAt: integer('expiresAt', { mode: 'timestamp' }).notNull(),
   revokedAt: integer('revokedAt', { mode: 'timestamp' }),
+  // Scopes granted at sign-in; carried across rotations. NULL means legacy full access.
+  scopes: text('scopes', { mode: 'json' }).$type<string[]>(),
   createdAt: integer('createdAt', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`).notNull(),
 });
 
