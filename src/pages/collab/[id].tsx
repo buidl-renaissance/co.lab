@@ -22,6 +22,7 @@ import NextSteps from "@/components/NextSteps";
 import SectionHeader from "@/components/SectionHeader";
 import { useRouter } from "next/router";
 import EventCard from "@/components/EventCard";
+import { GuestLinkPanel } from "@/components/GuestLinkPanel";
 import { EVENT_CARD_QUESTIONS } from "@/lib/analyze";
 
 const ContentWrapper = styled.div`
@@ -597,6 +598,8 @@ const CollaborationPage = ({
           </Title>
 
           <Description>{collaboration.description}</Description>
+
+          <GuestLinkPanel collaborationId={collaboration.id} />
 
           <Transcriber onTranscriptSubmit={handleAddTranscript} />
 

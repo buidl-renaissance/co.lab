@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 import { jsonColumn } from '@/lib/json-column';
 
@@ -144,6 +144,33 @@ export const refreshTokens = sqliteTable('refresh_tokens', {
   scopes: text('scopes', { mode: 'json' }).$type<string[]>(),
   createdAt: integer('createdAt', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`).notNull(),
 });
+
+// Guest links: time-boxed URLs for a collaboration. The token is the secret.
+export const guestLinks = sqliteTable('guest_links', {
+  id: text('id').primaryKey(),
+  collaborationId: text('collaborationId').notNull(),
+  token: text('token').notNull().unique(),
+  durationDays: integer('durationDays').notNull(),
+  expiresAt: integer('expiresAt', { mode: 'timestamp' }).notNull(),
+  createdByUserId: text('createdByUserId').notNull(),
+  revokedAt: integer('revokedAt', { mode: 'timestamp' }),
+  createdAt: integer('createdAt', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`).notNull(),
+});
+
+// Direct links saved from a guest link. They do not expire with the guest window.
+// They stop working if the guest link they came from is revoked.
+export const savedLinks = sqliteTable(
+  'saved_links',
+  {
+    id: text('id').primaryKey(),
+    guestLinkId: text('guestLinkId').notNull(),
+    collaborationId: text('collaborationId').notNull(),
+    email: text('email').notNull(),
+    token: text('token').notNull().unique(),
+    createdAt: integer('createdAt', { mode: 'timestamp' }).default(sql`(strftime('%s', 'now'))`).notNull(),
+  },
+  (table) => [uniqueIndex('saved_links_guest_email_unique').on(table.guestLinkId, table.email)]
+);
 
 // Nonces table - stores challenge nonces for PKI authentication
 export const nonces = sqliteTable('nonces', {
